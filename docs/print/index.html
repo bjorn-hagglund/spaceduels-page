@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Green figure generator</title>
+<style>
+  :root { --paper: #ddd3c7; --ink: #2b2858; --green: #6aac2c; --green-d: #4e8d1f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.4 system-ui, sans-serif; color: #222; display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+  nav { display: flex; gap: 2px; padding: 6px 10px 0; background: #ddd6cb; border-bottom: 1px solid #bbb; align-items: flex-end; }
+  nav .title { font-weight: 600; margin-right: 16px; padding-bottom: 7px; }
+  nav a { padding: 6px 16px; border: 1px solid #bbb; border-bottom: none; border-radius: 6px 6px 0 0; background: #ece7df; color: #444; text-decoration: none; margin-bottom: -1px; }
+  nav a.active { background: #f4f1ec; color: #111; font-weight: 600; border-bottom: 1px solid #f4f1ec; }
+  nav .busy { margin-left: auto; padding-bottom: 7px; color: var(--green-d); font-size: 12px; }
+  .view { display: none; grid-template-columns: 300px 1fr; min-height: 0; }
+  .view.active { display: grid; }
+  aside { background: #f4f1ec; border-right: 1px solid #ccc; padding: 14px; overflow-y: auto; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #777; margin: 16px 0 6px; }
+  h2:first-child { margin-top: 0; }
+  a { color: var(--green-d); }
+  label { display: grid; grid-template-columns: 1fr 52px; align-items: center; gap: 4px 8px; margin: 6px 0; }
+  label input[type=range] { grid-column: 1 / 3; width: 100%; }
+  label output { text-align: right; font-variant-numeric: tabular-nums; color: #555; }
+  label.check { display: flex; gap: 6px; }
+  #view-sheet label { grid-template-columns: 1fr 70px; }
+  #view-sheet label.check { display: flex; }
+  .row { display: flex; gap: 6px; margin: 6px 0; align-items: center; }
+  .row > * { flex: 1; }
+  .row > .fixed { flex: 0 0 auto; }
+  input[type=text], input[type=number] { width: 100%; padding: 4px 6px; border: 1px solid #bbb; border-radius: 4px; font: inherit; }
+  input[type=color] { width: 42px; height: 26px; padding: 0 2px; border: 1px solid #bbb; border-radius: 4px; background: #fff; }
+  button { white-space: nowrap; padding: 6px 8px; border: 1px solid #999; background: #fff; border-radius: 4px; cursor: pointer; font: inherit; }
+  button:hover { background: #eef5e4; }
+  button.primary { background: var(--green); border-color: var(--green-d); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .hint { color: #777; font-size: 12px; }
+  .note { background: #fff6d6; border: 1px solid #e8d48a; border-radius: 4px; padding: 6px 8px; font-size: 12px; margin: 8px 0; }
+
+  /* figure tab */
+  #view-figure main { display: grid; grid-template-rows: 1fr auto; overflow: hidden; }
+  #stage { display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 16px; }
+  #stage.paper { background: var(--paper); }
+  #stage.checker { background: repeating-conic-gradient(#e5e5e5 0 25%, #fff 0 50%) 0 0 / 20px 20px; }
+  #stage svg { max-width: 100%; max-height: 100%; width: auto; height: auto; }
+  #gallery { display: flex; gap: 6px; overflow-x: auto; padding: 8px; border-top: 1px solid #ccc; background: #ebe6de; }
+  #gallery .thumb { flex: 0 0 auto; height: 150px; padding: 4px; border: 2px solid transparent; border-radius: 6px; cursor: pointer; background: var(--paper); display: flex; flex-direction: column; align-items: center; }
+  #gallery .thumb.sel { border-color: var(--green-d); }
+  #gallery .thumb svg { height: 124px; width: auto; }
+  #gallery .thumb span { font-size: 10px; color: #666; }
+
+  /* sheet tab */
+  #colors .row input[type=number] { width: 60px; flex: 0 0 60px; }
+  #colors .row button { padding: 2px 8px; flex: 0 0 auto; }
+  #colors .row input[type=color] { flex: 0 0 42px; }
+  #view-sheet main { display: grid; grid-template-rows: auto 1fr; overflow: hidden; background: #8a8a8a; }
+  #s-bar { display: flex; gap: 12px; align-items: center; padding: 8px 12px; background: #ebe6de; border-bottom: 1px solid #ccc; }
+  #s-progress { flex: 1; height: 8px; background: #d6d0c6; border-radius: 4px; overflow: hidden; }
+  #s-progress div { height: 100%; width: 0; background: var(--green); transition: width .2s; }
+  #s-viewport { overflow: auto; padding: 16px; }
+  #s-viewport img { display: block; box-shadow: 0 2px 12px rgba(0,0,0,.35); background: repeating-conic-gradient(#e5e5e5 0 25%, #fff 0 50%) 0 0 / 20px 20px; }
+</style>
+</head>
+<body>
+<nav>
+  <span class="title">Green figures</span>
+  <a href="#figure" data-tab="figure">Figure</a>
+  <a href="#sheet" data-tab="sheet">Sheet</a>
+  <span class="busy" id="busy"></span>
+</nav>
+
+<!-- ======================================================== FIGURE -->
+<section class="view" id="view-figure">
+<aside>
+  <h2>Seed</h2>
+  <div class="row"><input id="seed" type="text" value="greenman-1"></div>
+  <div class="row">
+    <button id="prev">◀ prev</button>
+    <button id="random" class="primary">New figure</button>
+    <button id="next">next ▶</button>
+  </div>
+  <div class="hint">Same seed + same settings = same figure.</div>
+
+  <h2>Shape</h2>
+  <label>Pose variation <output></output><input data-k="pose" type="range" min="0" max="3" step="0.05"></label>
+  <label>Proportion variation <output></output><input data-k="proportion" type="range" min="0" max="2" step="0.05"></label>
+  <label>Head size <output></output><input data-k="headScale" type="range" min="0.6" max="1.5" step="0.01"></label>
+  <label>Limb thickness <output></output><input data-k="thickness" type="range" min="10" max="34" step="0.5"></label>
+  <div class="hint">Limbs that cross another part are drawn in front of or behind it at random.</div>
+
+  <h2>Hands &amp; feet</h2>
+  <label>Finger spread <output></output><input data-k="digitSpread" data-pct type="range" min="-0.3" max="1" step="0.05"></label>
+  <label>Finger length <output></output><input data-k="digitLength" data-pct type="range" min="-0.3" max="1" step="0.05"></label>
+  <label>Finger thickness <output></output><input data-k="digitThickness" data-pct type="range" min="-0.5" max="0.3" step="0.05"></label>
+  <label>Palm size <output></output><input data-k="palmSize" data-pct type="range" min="-0.5" max="0.5" step="0.05"></label>
+  <label>Gap check <output></output><input data-k="digitGap" data-pct type="range" min="0" max="1" step="0.05"></label>
+  <div class="hint">All at 0% gives the original compact paws. The gap check makes sure you can see paper between the three fingers / toes. If they would merge it spreads them a little at a time (0% = off).</div>
+
+  <h2>Dramatic mutation</h2>
+  <label>Chance <output></output><input data-k="mutation" type="range" min="0" max="1" step="0.05"></label>
+  <label>Length <output></output><input data-k="mutationStrength" type="range" min="0.3" max="2.5" step="0.05"></label>
+  <div class="hint">A mutated figure gets one very long body part: torso, neck, an arm or a leg. The sheet has its own mutation percentage, but uses the length set here.</div>
+
+  <h2>Ballpoint</h2>
+  <label>Pen width (px) <output></output><input data-k="penWidth" type="range" min="1" max="10" step="0.1"></label>
+  <label>Line wobble <output></output><input data-k="wobble" type="range" min="0" max="3" step="0.05"></label>
+  <label>Gaps / overshoots <output></output><input data-k="breaks" type="range" min="0" max="2.5" step="0.05"></label>
+
+  <h2>Marker</h2>
+  <label>Streak texture <output></output><input data-k="marker" type="range" min="0" max="2" step="0.05"></label>
+  <label>Spill / misregistration <output></output><input data-k="spill" type="range" min="0" max="2.5" step="0.05"></label>
+  <label>Colour variation <output></output><input data-k="colorJitter" type="range" min="0" max="3" step="0.05"></label>
+  <label class="check"><input data-k="eyeWhite" type="checkbox"> White eyes (off = transparent)</label>
+
+  <h2>Output</h2>
+  <label>Figure height (px) <output></output><input data-k="height" type="range" min="200" max="4000" step="10"></label>
+  <div class="hint" id="mm"></div>
+  <label class="check"><input data-k="nonScalingStroke" type="checkbox"> Keep pen width when rescaled</label>
+  <label class="check"><input data-k="inkAsFill" type="checkbox"> Ink as filled shapes</label>
+  <div class="hint">The first option keeps the pen width fixed when you rescale the SVG later (browsers, Inkscape). Use the second for apps that ignore it: the ink is baked at the current height and pen width.</div>
+  <div class="row" style="margin-top:10px">
+    <button id="dlsvg" class="primary">Download SVG</button>
+    <button id="dlpng" title="Transparent PNG at the pixel size above, tagged as 300 dpi">Download PNG</button>
+  </div>
+  <div class="row"><button id="copy">Copy SVG to clipboard</button></div>
+
+  <h2>Preview</h2>
+  <div class="row">
+    <button id="bgPaper">Paper</button>
+    <button id="bgChecker">Transparent</button>
+  </div>
+  <div class="row"><button id="defaults">Reset figure settings</button></div>
+  <div id="info" class="hint"></div>
+</aside>
+<main>
+  <div id="stage" class="paper"></div>
+  <div id="gallery"></div>
+</main>
+</section>
+
+<!-- ======================================================== SHEET -->
+<section class="view" id="view-sheet">
+<aside>
+  <div class="hint">Packs unique figures onto one print sheet. The figure style (pose, proportions, head, thickness, mutation length, pen wobble, gaps, marker texture, spill, colour variation, eyes, ink as fills) is taken live from the <a href="#figure">Figure</a> tab.</div>
+  <div class="note" id="s-stale" hidden>Settings have changed since this sheet was generated. Generate again to apply them.</div>
+
+  <h2>Paper</h2>
+  <label>Width (cm) <input id="widthCm" type="number" step="0.1" min="5"></label>
+  <label>Height (cm) <input id="heightCm" type="number" step="0.1" min="5"></label>
+  <div class="row">
+    <button data-paper="21,29.7,0" title="21 × 29.7 cm, no bleed">A4</button>
+    <button data-paper="29.7,42,0" title="29.7 × 42 cm, no bleed">A3</button>
+    <button data-paper="500.6,70.6,3" title="Vistaprint wrapping paper 500 × 70 cm + 3 mm bleed">70 × 500</button>
+    <button id="paperSwap" class="fixed" title="Swap width and height (portrait / landscape)">⇄</button>
+  </div>
+  <div class="row"><input id="tpl" type="file" accept=".svg"></div>
+  <div class="hint">The default is Vistaprint 70 × 500 cm with 3 mm bleed on every side (500.6 × 70.6 cm). Loading their template SVG reads the size from it. Guide lines are not included.</div>
+
+  <h2>Figures</h2>
+  <label>Figure height (cm) <input id="figureHeightCm" type="number" step="0.5" min="2"></label>
+  <label>Size variation (±) <input id="sizeVariation" type="number" step="0.05" min="0" max="0.6"></label>
+  <label>Pen width (mm) <input id="penMm" type="number" step="0.05" min="0.1"></label>
+  <label>Min. gap (mm) <input id="gapMm" type="number" step="0.5" min="0"></label>
+  <label>Max rotation (°) <input id="rotation" type="number" step="5" min="0" max="180"></label>
+  <div class="hint">180 = any direction, 0 = all upright.</div>
+  <label>Dramatic mutations (%) <input id="mutationPct" type="number" step="1" min="0" max="100"></label>
+  <label class="check"><input id="offEdge" type="checkbox"> Let figures run off the edges</label>
+  <label class="check"><input id="fillGaps" type="checkbox"> Fill holes with smaller figures</label>
+  <label>Smallest size (×) <input id="minScale" type="number" step="0.05" min="0.3" max="1"></label>
+  <label>Packing effort <input id="effort" type="number" step="0.25" min="0.25" max="4"></label>
+  <div class="hint">Higher effort tries more positions, so figures pack tighter but it takes longer.</div>
+
+  <h2>Marker colours</h2>
+  <div id="colors"></div>
+  <div class="row">
+    <button id="addColor">+ Add</button>
+    <button data-preset="green">Green</button>
+    <button data-preset="party">Party</button>
+    <button data-preset="pastel">Pastel</button>
+  </div>
+  <div class="hint">Each figure gets a random colour. A colour's weight sets how often it's picked, relative to the others.</div>
+
+  <h2>Colours</h2>
+  <div class="row"><span>Background</span><input id="bg" type="color" class="fixed"><label class="check fixed" style="margin:0"><input id="bgNone" type="checkbox"> none</label></div>
+  <div class="row"><span>Ballpoint ink</span><input id="ink" type="color" class="fixed"></div>
+
+  <h2>Seed</h2>
+  <div class="row"><input id="s-seed" type="text"><button id="s-rndSeed" class="fixed">🎲</button></div>
+
+  <div class="row" style="margin-top:14px">
+    <button id="s-go" class="primary">Generate sheet</button>
+    <button id="s-stop" class="fixed" disabled>Stop</button>
+  </div>
+  <div class="row"><button id="s-quick">Quick preview (first 100 cm)</button></div>
+  <h2>Export for print</h2>
+  <label>Bleed (mm) <input id="bleedMm" type="number" step="0.5" min="0"></label>
+  <label class="check"><input id="pdfCmyk" type="checkbox"> Convert colours to CMYK</label>
+  <label class="check"><input id="pdfFlatten" type="checkbox"> Flatten transparency</label>
+  <div class="hint">Follows the Vistaprint artwork guidelines: a vector PDF under 30 MB, CMYK, with no transparency effects. The page is the full sheet incl. bleed, and its bleed and trim boxes are set so "Use Document Bleed Settings" works.</div>
+  <div class="row"><button id="s-pdf" class="primary" disabled>Download PDF for print</button></div>
+  <label>PNG resolution (dpi) <input id="pngDpi" type="number" step="50" min="50" max="1200"></label>
+  <div class="hint" id="pngInfo"></div>
+  <div class="row"><button id="s-png" disabled>Download PNG</button></div>
+  <div class="row"><button id="s-dl" disabled>Download SVG</button></div>
+  <div class="row"><button id="s-reset">Reset sheet settings</button></div>
+  <div id="s-stats" class="hint"></div>
+</aside>
+<main>
+  <div id="s-bar">
+    <span id="s-phase">Ready</span>
+    <div id="s-progress"><div></div></div>
+    <label style="display:flex;margin:0;gap:6px">Zoom <input id="s-zoom" type="range" min="100" max="1500" value="100" style="width:140px"></label>
+  </div>
+  <div id="s-viewport"><img id="s-preview" alt=""></div>
+</main>
+</section>
+
+<script src="greenman.js"></script>
+<script src="sheet.js"></script>
+<script src="pdf.js"></script>
+<script src="raster.js"></script>
+<script>
+const GM = window.GreenMan, GS = window.GreenSheet;
+const $ = (s) => document.querySelector(s);
+
+// ================================================================= tabs
+function showTab(name) {
+  if (name !== 'sheet') name = 'figure';
+  for (const v of document.querySelectorAll('.view')) v.classList.toggle('active', v.id === 'view-' + name);
+  for (const a of document.querySelectorAll('nav a')) a.classList.toggle('active', a.dataset.tab === name);
+  if (name === 'sheet') { updateStale(); updateZoom(); }
+}
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+
+// ================================================================= figure tab
+const params = Object.assign({}, GM.DEFAULTS, JSON.parse(localStorage.getItem('gm-params') || '{}'));
+delete params.clearDigits; // replaced by the hands & feet sliders
+const inputs = [...document.querySelectorAll('#view-figure [data-k]')];
+
+function fmtVal(el, v) {
+  if (el.hasAttribute('data-pct')) { const p = Math.round(v * 100); return (p > 0 ? '+' : '') + p + '%'; }
+  return (+v).toFixed(el.step < 1 ? 2 : 0);
+}
+function syncInputs() {
+  for (const el of inputs) {
+    const k = el.dataset.k;
+    if (el.type === 'checkbox') el.checked = !!params[k];
+    else { el.value = params[k]; el.previousElementSibling.textContent = fmtVal(el, params[k]); }
+  }
+}
+for (const el of inputs) {
+  el.addEventListener('input', () => {
+    const k = el.dataset.k;
+    params[k] = el.type === 'checkbox' ? el.checked : +el.value;
+    if (el.type !== 'checkbox') el.previousElementSibling.textContent = fmtVal(el, +el.value);
+    localStorage.setItem('gm-params', JSON.stringify(params));
+    scheduleRender(k !== 'height' && k !== 'nonScalingStroke' && k !== 'inkAsFill');
+    updateStale();
+  });
+}
+
+// Preview: the stage scales the SVG to fit, so render it without non-scaling
+// strokes to show true proportions. Exports use the real settings.
+function previewParams() { return Object.assign({}, params, { nonScalingStroke: false }); }
+let current = null, timer = null;
+function scheduleRender(gallery) {
+  clearTimeout(timer);
+  timer = setTimeout(() => { render(); if (gallery) renderGallery(); }, 60);
+}
+function render() {
+  const seed = $('#seed').value;
+  const t0 = performance.now();
+  const pv = GM.generate(seed, previewParams());
+  $('#stage').innerHTML = pv.svg;
+  current = GM.generate(seed, params);
+  const extra = [current.mutation ? 'long ' + current.mutation.replace(/L$|R$/, '') : '', ...current.layers.filter((l) => l !== 'body').map((l) => l.replace(':', ' ').replace(/(arm|leg)[LR]/, '$1'))].filter(Boolean).join(' · ');
+  $('#info').textContent = `${current.width} × ${current.height} px · ${(performance.now() - t0).toFixed(0)} ms` + (extra ? ` · ${extra}` : '');
+  $('#mm').textContent = `≈ ${(current.height / 300 * 25.4).toFixed(0)} mm tall at 300 dpi · pen ≈ ${(params.penWidth / 300 * 25.4).toFixed(2)} mm`;
+  for (const th of document.querySelectorAll('.thumb')) th.classList.toggle('sel', th.dataset.seed === seed);
+}
+
+// Gallery of neighbouring seeds (small + proportional pen for speed)
+function seedParts(s) { const m = /^(.*?)(\d+)$/.exec(s); return m ? [m[1], +m[2]] : [s + '-', 0]; }
+let galleryToken = 0;
+function renderGallery() {
+  const token = ++galleryToken;
+  const [pre, n] = seedParts($('#seed').value);
+  const start = Math.max(1, n - 5);
+  const g = $('#gallery'); g.innerHTML = '';
+  const scale = 300 / params.height;
+  const thumbParams = Object.assign({}, previewParams(), { height: 300, penWidth: Math.max(0.8, params.penWidth * scale) });
+  let i = start;
+  const step = () => {
+    if (token !== galleryToken || i >= start + 14) return;
+    const seed = pre + i;
+    const el = document.createElement('div');
+    el.className = 'thumb'; el.dataset.seed = seed;
+    el.innerHTML = GM.generate(seed, thumbParams).svg + `<span>${seed}</span>`;
+    el.onclick = () => { $('#seed').value = seed; render(); };
+    if (seed === $('#seed').value) el.classList.add('sel');
+    g.appendChild(el);
+    i++; requestAnimationFrame(step);
+  };
+  step();
+}
+
+function setSeed(s) { $('#seed').value = s; render(); renderGallery(); }
+$('#seed').addEventListener('change', () => { render(); renderGallery(); });
+$('#prev').onclick = () => { const [p, n] = seedParts($('#seed').value); setSeed(p + Math.max(0, n - 1)); };
+$('#next').onclick = () => { const [p, n] = seedParts($('#seed').value); setSeed(p + (n + 1)); };
+$('#random').onclick = () => setSeed('greenman-' + Math.floor(Math.random() * 1e6));
+$('#defaults').onclick = () => { Object.assign(params, GM.DEFAULTS); localStorage.removeItem('gm-params'); syncInputs(); render(); renderGallery(); updateStale(); };
+$('#bgPaper').onclick = () => $('#stage').className = 'paper';
+$('#bgChecker').onclick = () => $('#stage').className = 'checker';
+
+function download(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const fname = () => $('#seed').value.replace(/[^\w.-]+/g, '_');
+$('#dlsvg').onclick = () => download(new Blob([current.svg], { type: 'image/svg+xml' }), fname() + '.svg');
+$('#copy').onclick = async () => { await navigator.clipboard.writeText(current.svg); $('#copy').textContent = 'Copied!'; setTimeout(() => $('#copy').textContent = 'Copy SVG to clipboard', 1200); };
+$('#dlpng').onclick = async () => {
+  const blob = await GreenRaster.renderPng({
+    widthPx: current.width, heightPx: current.height, unitsW: current.width, unitsH: current.height,
+    regionSvg: GreenRaster.regionFromSvg(current.svg), transparent: true, dpi: 300,
+  });
+  download(blob, fname() + '.png');
+};
+document.addEventListener('keydown', (e) => {
+  if (!$('#view-figure').classList.contains('active')) return;
+  if (e.target.tagName === 'INPUT' && (e.target.type === 'text' || e.target.type === 'number')) return;
+  if (e.key === 'ArrowRight') $('#next').click();
+  if (e.key === 'ArrowLeft') $('#prev').click();
+  if (e.key === ' ') { e.preventDefault(); $('#random').click(); }
+});
+
+// ================================================================= sheet tab
+const PRESETS = {
+  green: [{ color: '#69ad2d', weight: 1 }],
+  party: [{ color: '#69ad2d', weight: 2 }, { color: '#e0508f', weight: 1 }, { color: '#3d8fd6', weight: 1 }, { color: '#f2b632', weight: 1 }],
+  pastel: [{ color: '#9fd27a', weight: 1 }, { color: '#f4a6c6', weight: 1 }, { color: '#9cc8f0', weight: 1 }, { color: '#f7d784', weight: 1 }, { color: '#c3a8e8', weight: 1 }],
+};
+const NUM = ['widthCm', 'heightCm', 'figureHeightCm', 'sizeVariation', 'penMm', 'gapMm', 'rotation', 'minScale', 'effort'];
+const BOOL = ['offEdge', 'fillGaps'];
+const SHEET_UI_DEFAULTS = { colors: PRESETS.green, ink: GM.DEFAULTS.inkColor, bg: '#ffffff', bgNone: false, bleedMm: 3, pdfCmyk: true, pdfFlatten: true, pngDpi: 300 };
+const S = Object.assign({}, GS.SHEET_DEFAULTS, SHEET_UI_DEFAULTS,
+  JSON.parse(localStorage.getItem('gm-sheet') || '{}'));
+delete S.useStyle; // older versions had an opt-out; the figure tab now always applies
+const save = () => { localStorage.setItem('gm-sheet', JSON.stringify(S)); updateStale(); };
+
+function syncSheetUI() {
+  for (const k of NUM) $('#' + k).value = S[k];
+  $('#mutationPct').value = Math.round(S.mutation * 100);
+  for (const k of BOOL) $('#' + k).checked = !!S[k];
+  $('#bg').value = S.bg; $('#bgNone').checked = S.bgNone; $('#ink').value = S.ink;
+  $('#s-seed').value = S.seed;
+  $('#bleedMm').value = S.bleedMm; $('#pdfCmyk').checked = S.pdfCmyk; $('#pdfFlatten').checked = S.pdfFlatten;
+  $('#pngDpi').value = S.pngDpi; updatePngInfo();
+  renderColors();
+}
+function renderColors() {
+  const box = $('#colors'); box.innerHTML = '';
+  S.colors.forEach((c, i) => {
+    const row = document.createElement('div'); row.className = 'row';
+    row.innerHTML = `<input type="color" value="${c.color}"><span>weight</span><input type="number" min="0" step="0.5" value="${c.weight}"><button title="remove">✕</button>`;
+    const [col, , w, rm] = row.children;
+    col.oninput = () => { c.color = col.value; save(); };
+    w.oninput = () => { c.weight = +w.value; save(); };
+    rm.onclick = () => { if (S.colors.length > 1) { S.colors.splice(i, 1); save(); renderColors(); } };
+    box.appendChild(row);
+  });
+}
+for (const k of NUM) $('#' + k).addEventListener('input', (e) => { S[k] = +e.target.value; save(); });
+for (const k of BOOL) $('#' + k).addEventListener('change', (e) => { S[k] = e.target.checked; save(); });
+$('#mutationPct').addEventListener('input', (e) => { S.mutation = Math.max(0, Math.min(100, +e.target.value)) / 100; save(); });
+$('#bg').oninput = (e) => { S.bg = e.target.value; save(); };
+$('#bgNone').onchange = (e) => { S.bgNone = e.target.checked; save(); };
+$('#ink').oninput = (e) => { S.ink = e.target.value; save(); };
+$('#s-seed').oninput = (e) => { S.seed = e.target.value; save(); };
+// export settings don't change the sheet itself, so they don't mark it out of date
+$('#bleedMm').oninput = (e) => { S.bleedMm = +e.target.value; localStorage.setItem('gm-sheet', JSON.stringify(S)); };
+$('#pngDpi').oninput = (e) => { S.pngDpi = Math.max(50, Math.min(1200, +e.target.value || 300)); localStorage.setItem('gm-sheet', JSON.stringify(S)); updatePngInfo(); };
+for (const id of ['#widthCm', '#heightCm']) $(id).addEventListener('input', updatePngInfo);
+function pngSize() {
+  const w = result && !resultQuick ? result.widthCm : S.widthCm, h = result && !resultQuick ? result.heightCm : S.heightCm;
+  return [Math.round(w / 2.54 * S.pngDpi), Math.round(h / 2.54 * S.pngDpi)];
+}
+function updatePngInfo() {
+  const [w, h] = pngSize();
+  const mp = w * h / 1e6;
+  $('#pngInfo').textContent = `${w.toLocaleString()} × ${h.toLocaleString()} px (${mp.toFixed(0)} Mpx)` +
+    ` · roughly ${Math.max(1, Math.round(mp * 0.25))} MB` + (mp > 150 ? '. Large: takes a minute or two. Use the PDF for Vistaprint (30 MB limit).' : '');
+}
+document.querySelectorAll('[data-paper]').forEach((b) => b.onclick = () => {
+  const [w, h, bleed] = b.dataset.paper.split(',').map(Number);
+  S.widthCm = w; S.heightCm = h; S.bleedMm = bleed; save(); syncSheetUI();
+});
+$('#paperSwap').onclick = () => { [S.widthCm, S.heightCm] = [S.heightCm, S.widthCm]; save(); syncSheetUI(); };
+const sheetName = () => `${S.seed.replace(/[^\w.-]+/g, '_')}_${result.widthCm}x${result.heightCm}cm`;
+$('#pdfCmyk').onchange = (e) => { S.pdfCmyk = e.target.checked; localStorage.setItem('gm-sheet', JSON.stringify(S)); };
+$('#pdfFlatten').onchange = (e) => { S.pdfFlatten = e.target.checked; localStorage.setItem('gm-sheet', JSON.stringify(S)); };
+$('#s-rndSeed').onclick = () => { S.seed = 'sheet-' + Math.floor(Math.random() * 1e6); $('#s-seed').value = S.seed; save(); };
+$('#addColor').onclick = () => { S.colors.push({ color: '#' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0'), weight: 1 }); save(); renderColors(); };
+document.querySelectorAll('[data-preset]').forEach((b) => b.onclick = () => { S.colors = JSON.parse(JSON.stringify(PRESETS[b.dataset.preset])); save(); renderColors(); });
+$('#s-reset').onclick = () => { localStorage.removeItem('gm-sheet'); Object.assign(S, GS.SHEET_DEFAULTS, SHEET_UI_DEFAULTS); syncSheetUI(); save(); };
+
+// read the full (bleed) size from a template SVG
+$('#tpl').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const txt = await f.text();
+  const svg = new DOMParser().parseFromString(txt, 'image/svg+xml').documentElement;
+  const toCm = (v) => { const m = /^([\d.]+)\s*(cm|mm|in|pt|px)?$/.exec(v || ''); if (!m) return null; const n = +m[1], u = m[2] || 'px'; return u === 'cm' ? n : u === 'mm' ? n / 10 : u === 'in' ? n * 2.54 : u === 'pt' ? n / 72 * 2.54 : n / 96 * 2.54; };
+  const w = toCm(svg.getAttribute('width')), h = toCm(svg.getAttribute('height'));
+  if (w && h) { S.widthCm = +w.toFixed(2); S.heightCm = +h.toFixed(2); save(); syncSheetUI(); }
+  else alert('Could not read width/height from that SVG.');
+};
+
+// Sheet options = sheet settings + the figure tab's current style (live, same memory).
+const SHEET_OWNED = ['height', 'penWidth', 'markerColor', 'nonScalingStroke', 'precision', 'simplify', 'fieldStep', 'mutation', 'inkColor'];
+function sheetOptions() {
+  const style = Object.assign({}, params);
+  for (const k of SHEET_OWNED) delete style[k];
+  style.inkColor = S.ink;
+  const o = { figure: style, colors: S.colors, background: S.bgNone ? 'none' : S.bg, seed: S.seed, mutation: S.mutation };
+  // (bleedMm / pdfCmyk / pdfFlatten are export settings and deliberately not part of this)
+  for (const k of NUM) o[k] = S[k];
+  for (const k of BOOL) o[k] = S[k];
+  return o;
+}
+let running = null, result = null, resultKey = null, resultQuick = false, sheetUrl = null;
+function updateStale() {
+  const stale = !!result && !running && JSON.stringify(sheetOptions()) !== resultKey;
+  $('#s-stale').hidden = !stale;
+}
+function updateZoom() {
+  if (!result) return;
+  const fitW = $('#s-viewport').clientWidth - 32;
+  if (fitW > 0) $('#s-preview').style.width = Math.round(fitW * $('#s-zoom').value / 100) + 'px';
+}
+$('#s-zoom').oninput = updateZoom;
+window.addEventListener('resize', updateZoom);
+
+function runSheet(quick) {
+  if (running) return;
+  const opts = sheetOptions();
+  const key = JSON.stringify(opts);
+  if (quick) opts.widthCm = Math.min(opts.widthCm, 100);
+  const it = GS.build(opts);
+  running = it;
+  for (const id of ['#s-go', '#s-quick', '#s-dl', '#s-pdf', '#s-png']) $(id).disabled = true;
+  $('#s-stop').disabled = false;
+  $('#s-stats').textContent = '';
+  $('#s-stale').hidden = true;
+  const step = () => {
+    if (running !== it) return;
+    const t = performance.now();
+    let r;
+    while (!(r = it.next()).done && performance.now() - t < 60) {}
+    if (!r.done) {
+      $('#s-phase').textContent = `${quick ? 'Preview · ' : ''}${r.value.phase}: ${r.value.placed} figures`;
+      $('#s-progress div').style.width = (r.value.progress * 100).toFixed(1) + '%';
+      $('#busy').textContent = `Generating sheet… ${Math.round(r.value.progress * 100)}%`;
+      setTimeout(step, 0);
+      return;
+    }
+    running = null;
+    result = r.value; resultKey = key; resultQuick = quick;
+    $('#s-go').disabled = false; $('#s-quick').disabled = false; $('#s-stop').disabled = true;
+    $('#s-dl').disabled = quick; // never send a partial preview to print by accident
+    $('#s-pdf').disabled = quick;
+    $('#s-png').disabled = quick;
+    updatePngInfo();
+    $('#s-phase').textContent = quick ? 'Preview done (first 100 cm only)' : 'Done';
+    $('#s-progress div').style.width = '100%';
+    $('#busy').textContent = '';
+    $('#s-stats').textContent = `${result.count} figures · ${(result.coverage * 100).toFixed(1)}% covered · ${(result.ms / 1000).toFixed(1)} s · ${(result.svg.length / 1048576).toFixed(1)} MB` + (quick ? ' · preview' : '');
+    if (sheetUrl) URL.revokeObjectURL(sheetUrl);
+    sheetUrl = URL.createObjectURL(new Blob([result.svg], { type: 'image/svg+xml' }));
+    $('#s-preview').src = sheetUrl;
+    updateZoom(); updateStale();
+  };
+  step();
+}
+$('#s-go').onclick = () => runSheet(false);
+$('#s-quick').onclick = () => runSheet(true);
+$('#s-stop').onclick = () => {
+  running = null; $('#busy').textContent = '';
+  $('#s-go').disabled = false; $('#s-quick').disabled = false; $('#s-stop').disabled = true;
+  $('#s-dl').disabled = !result || resultQuick;
+  $('#s-pdf').disabled = !result || resultQuick;
+  $('#s-png').disabled = !result || resultQuick;
+  $('#s-phase').textContent = 'Stopped'; updateStale();
+};
+$('#s-pdf').onclick = async () => {
+  if (!result) return;
+  const btn = $('#s-pdf'), label = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Converting to PDF…';
+  try {
+    const t0 = performance.now();
+    const bytes = await GreenPdf.svgToPdf(result.svg, {
+      bleedMm: S.bleedMm, colorMode: S.pdfCmyk ? 'cmyk' : 'rgb', flatten: S.pdfFlatten, title: 'Green figures ' + S.seed,
+    });
+    const mb = bytes.length / 1048576;
+    $('#s-stats').textContent = $('#s-stats').textContent.replace(/ · PDF .*$/, '') + ` · PDF ${mb.toFixed(1)} MB (${((performance.now() - t0) / 1000).toFixed(1)} s)`;
+    if (mb > 30) alert(`The PDF is ${mb.toFixed(1)} MB. Vistaprint asks for less than 30 MB: try fewer, larger figures or a lower packing effort.`);
+    download(new Blob([bytes], { type: 'application/pdf' }), sheetName() + '.pdf');
+  } catch (e) {
+    alert('PDF export failed: ' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = label;
+  }
+};
+$('#s-png').onclick = async () => {
+  if (!result || resultQuick) return;
+  const btn = $('#s-png'), label = btn.textContent;
+  const [w, h] = pngSize();
+  btn.disabled = true;
+  try {
+    const t0 = performance.now();
+    const blob = await GreenRaster.renderPng({
+      widthPx: w, heightPx: h, unitsW: result.unitsW, unitsH: result.unitsH,
+      regionSvg: result.regionSvg, transparent: result.transparent, dpi: S.pngDpi,
+    }, (p) => { btn.textContent = `Rendering PNG… ${Math.round(p * 100)}%`; $('#busy').textContent = btn.textContent; });
+    $('#s-stats').textContent = $('#s-stats').textContent.replace(/ · PNG .*$/, '') +
+      ` · PNG ${(blob.size / 1048576).toFixed(0)} MB, ${S.pngDpi} dpi (${((performance.now() - t0) / 1000).toFixed(0)} s)`;
+    download(blob, sheetName() + `_${S.pngDpi}dpi.png`);
+  } catch (e) {
+    alert('PNG export failed: ' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = label; $('#busy').textContent = '';
+  }
+};
+$('#s-dl').onclick = () => {
+  const a = document.createElement('a');
+  a.href = sheetUrl; a.download = sheetName() + '.svg'; a.click();
+};
+
+// ================================================================= start
+syncInputs(); syncSheetUI();
+showTab(location.hash.slice(1));
+render(); renderGallery();
+if (/[?&]autorun/.test(location.search)) { showTab('sheet'); runSheet(/[?&]quick/.test(location.search)); }
+</script>
+</body>
+</html>
